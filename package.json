@@ -1,0 +1,14 @@
+{
+  "name": "trip-page-kit",
+  "private": true,
+  "type": "module",
+  "description": "把 Excel 或 Notion 行程轉成手機用的互動行程網頁",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node app/build.mjs",
+    "test": "node app/test.mjs && node converter/test-security.mjs",
+    "check-private": "node tools/check_private.mjs"
+  }
+}

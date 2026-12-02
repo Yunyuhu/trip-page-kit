@@ -1,0 +1,12 @@
+# 建置產物：由 app/build.mjs 產生，GitHub Actions 部署時會重新建置
+public/
+
+# 測試輸出
+converter/out-*.html
+
+# 系統與工具產生的檔案
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+.vercel/

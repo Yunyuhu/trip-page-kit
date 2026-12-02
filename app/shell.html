@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 安全政策：這個頁面不能對外連線、不能載入外部檔案、不能送出表單。
+     「檔案只在你的瀏覽器裡處理」因此由瀏覽器強制執行，就算程式有漏洞也傳不出去。
+     預覽 iframe（srcdoc）會繼承這個政策，所以預覽裡的條碼查詢這類連網功能不會動，下載後的網頁不受影響。
+     script 與 style 需要 'unsafe-inline'，因為整個工具刻意做成單一檔案，程式都寫在頁面裡。 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>行程網頁轉換器</title>
+<meta name="description" content="把 Excel 或 Notion 匯出的行程，轉成可以勾選、切換雨天版、查禁帶物品的手機網頁。">
+<style>
+/* 轉換器網頁的外觀：沿用行程模板的配色，讓使用者覺得兩者是同一套工具。
+   版面：手機優先單欄，三張步驟卡由上往下（準備資料 → 上傳 → 檢查與下載）。 */
+:root{
+  --bg:#f2f6f7; --surface:#ffffff; --ink:#12303a; --muted:#587480; --line:#d3dee2;
+  --accent:#0b7a8c;           /* 海港藍綠：主要按鈕、連結 */
+  --accent-ink:#ffffff;
+  --meal:#c2472d;             /* 紅橘：錯誤 */
+  --warn-bg:#fbeae5;          /* 警示底色 */
+  --ok:#5f7d6a;               /* 灰綠：成功 */
+  --font-display:"Noto Serif TC","Songti TC",serif;
+  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0d1b21; --surface:#15272f; --ink:#e6f0f2; --muted:#8fa9b3; --line:#2a424c;
+    --accent:#52c2d3; --accent-ink:#0d1b21; --meal:#ff8d6e; --warn-bg:#3a2420; --ok:#7fa58c;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0d1b21; --surface:#15272f; --ink:#e6f0f2; --muted:#8fa9b3; --line:#2a424c;
+  --accent:#52c2d3; --accent-ink:#0d1b21; --meal:#ff8d6e; --warn-bg:#3a2420; --ok:#7fa58c;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65}
+main{max-width:760px;margin:0 auto;padding:20px 16px 64px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--font-display);margin:0;line-height:1.3;text-wrap:balance}
+h1{font-size:26px}
+h2{font-size:18px;display:flex;align-items:center;gap:10px}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-family:var(--font-body);font-size:14px;font-weight:700;flex:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:inherit;font-size:14px;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+/* 拖放區：整塊都是 <label>，點一下等於按選檔 */
+.drop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:28px 16px;border:2px dashed var(--line);border-radius:12px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.drop b{font-size:16px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.status{font-size:14px}
+.status.err{color:var(--meal);font-weight:600}
+.status.ok{color:var(--ok);font-weight:600}
+/* 摘要：兩欄的小表格 */
+.summary{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;font-size:14px}
+.summary dt{color:var(--muted)}
+.summary dd{margin:0;overflow-wrap:anywhere}
+.warn{background:var(--warn-bg);border-left:4px solid var(--meal);border-radius:8px;padding:10px 12px;font-size:14px}
+.warn ul{margin:6px 0 0;padding-left:20px}
+.preview{width:100%;height:75vh;min-height:480px;border:1px solid var(--line);border-radius:12px;background:#fff}
+footer{text-align:center}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>行程網頁轉換器</h1>
+    <p class="muted">把 Excel 或 Notion 匯出的行程，轉成可以勾選、切換雨天版、查禁帶物品的手機網頁。檔案只在你的瀏覽器裡處理，不會上傳到任何地方。</p>
+  </header>
+
+  <p class="warn" id="oldbrowser" hidden>這個瀏覽器不支援讀取 Excel，請改用最新版的 Chrome、Edge、Safari 或 Firefox。</p>
+
+  <!-- ===== 步驟一：準備資料 ===== -->
+  <section class="card" aria-labelledby="s1">
+    <h2 id="s1"><span class="step">1</span>準備資料</h2>
+    <p class="small muted">下載範本，照欄名填好行程。用 Notion 的話，建立和工作表同名的資料庫，匯出成 CSV 後上傳整個 zip。</p>
+    <div class="btnrow" id="samplebtns"></div>
+  </section>
+
+  <!-- ===== 步驟二：上傳 ===== -->
+  <section class="card" aria-labelledby="s2">
+    <h2 id="s2"><span class="step">2</span>上傳</h2>
+    <label class="drop" id="drop" for="file">
+      <b>把檔案拖到這裡，或點一下選檔</b>
+      <span class="small muted">支援 .xlsx、.csv、Notion 匯出的 .zip；可以一次選多個 CSV</span>
+      <input class="sr-only" type="file" id="file" accept=".xlsx,.csv,.zip" multiple>
+    </label>
+    <div class="btnrow"><button type="button" class="btn" id="trysample">沒有檔案？用範例試試看</button></div>
+  </section>
+
+  <!-- ===== 步驟三：檢查與下載（轉換後才出現）===== -->
+  <section class="card" aria-labelledby="s3" id="result" hidden>
+    <h2 id="s3"><span class="step">3</span>檢查與下載</h2>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <dl class="summary" id="summary"></dl>
+    <div class="warn" id="warnbox" hidden><b>請檢查這些地方</b><ul id="warnings"></ul></div>
+    <div class="btnrow">
+      <button type="button" class="btn primary" id="download" disabled>下載行程網頁</button>
+      <span class="small muted" id="dlmsg" aria-live="polite"></span>
+    </div>
+    <p class="small muted" id="previewnote" hidden>下面是預覽。預覽裡的勾選不會保存，下載後打開的網頁才會記住。</p>
+    <iframe class="preview" id="preview" title="行程網頁預覽" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals" hidden></iframe>
+  </section>
+
+  <footer class="small muted" id="version"></footer>
+</main>
+
+<!-- 轉換核心、模板與範例檔（建置時自動塞進來） -->
+<script>
+/*__KIT__*/
+</script>
+<!-- 畫面邏輯（app/ui.js） -->
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>
