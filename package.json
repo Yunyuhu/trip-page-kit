@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "把 Excel 或 Notion 行程轉成手機用的互動行程網頁",
+  "license": "(Apache-2.0 OR MIT)",
   "engines": {
     "node": ">=22"
   },
