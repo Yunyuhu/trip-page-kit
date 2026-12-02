@@ -295,6 +295,8 @@ table.sh th{background:var(--bg);white-space:nowrap;font-weight:700}
     <div id="scanwrap" hidden>
     <h2>能不能帶？</h2>
     <p class="small muted" id="scanhelp"></p>
+    <!-- 規則庫的查證狀態與版本日期：還沒逐條附上出處時要明白告訴使用者 -->
+    <p class="warn" id="scannote"></p>
     <div id="scanner" class="card"></div>
     </div>
     <details class="fold" id="rulesfold">
@@ -758,6 +760,14 @@ function applyConfig() {
   if (DATA.scan) {
     $("scanwrap").hidden = false;
     $("scanhelp").textContent = `輸入物品名稱，或拍照讓 AI 判斷。結果分成帶進${CFG.country || "當地"}、帶回台灣、手提、托運四格。`;
+    // 查證狀態：粗體標籤一行、說明一行；用 textContent 組，資料裡的字元不會被當成 HTML
+    const si = DATA.scanInfo || {};
+    const ver = si.asOf ? `規則庫版本 ${si.asOf}。` : "";
+    const label = document.createElement("b");
+    label.textContent = si.sourced ? "已附官方出處" : "尚未逐條查證";
+    $("scannote").replaceChildren(label, si.sourced
+      ? `${ver}每項結論都附有出處，實際規定請以各國官方最新公告為準。`
+      : `${ver}結論還沒逐條附上官方出處，僅供出發前參考，實際規定請以各國官方最新公告為準。`);
   }
   renderSheet();
 }

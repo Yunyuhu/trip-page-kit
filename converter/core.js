@@ -3,6 +3,10 @@
 import { SCHEMA } from "./schema.js";
 import { SCAN_KR } from "./scan-data.js";
 
+// 內建台韓規則庫的狀態：asOf 是這份規則庫的版本日期，sourced 表示每條結論是否都已附上官方出處。
+// 目前還沒逐條附上出處，網頁會明白標示「尚未逐條查證」。出處補齊後，改由禁帶物品分析器提供日期與出處。
+const SCAN_KR_INFO = { asOf: "2026-11-26", sourced: false };
+
 // 地圖服務：搜尋網址與按鈕顏色
 const MAPS = {
   naver: { name: "NAVER Map", color: "#03c75a", url: (q) => "https://map.naver.com/p/search/" + encodeURIComponent(q) },
@@ -240,7 +244,8 @@ export function toPayload(sheets) {
     rules, rulesNote: str(info.rules_note), travelers: Math.max(1, num(info.travelers, 1)),
   };
   // 目的地是韓國才附上台韓禁帶物品查詢工具（其他國家的規則庫還沒做）
-  if (/韓國|korea/i.test(country)) payload.scan = SCAN_KR;
+  // scanInfo 另外放，讓模板顯示規則庫的版本日期與查證狀態
+  if (/韓國|korea/i.test(country)) { payload.scan = SCAN_KR; payload.scanInfo = SCAN_KR_INFO; }
   if (!days.length) warnings.push("沒有任何一天的行程");
   return { payload, warnings: [...new Set(warnings)] };
 }

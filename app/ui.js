@@ -111,7 +111,8 @@
         ["標題", P.cfg.title],
         ["日期", days.length ? `${days[0].date} 到 ${days[days.length - 1].date}，共 ${days.length} 天` : ""],
         ["內容", `行程 ${items} 段、地點 ${P.places.filter((p) => p.cat !== "stay").length} 個、住宿 ${P.hotels.length} 間、待辦 ${P.bookings.length} 項`],
-        ["禁帶查詢", P.scan ? `已附上（${P.cfg.country}）` : "未附上（目前只有韓國的規則庫）"],
+        // 規則庫還沒逐條附上出處時，摘要也要講清楚
+        ["禁帶查詢", P.scan ? `已附上（${P.cfg.country}${P.scanInfo && !P.scanInfo.sourced ? `，規則庫 ${P.scanInfo.asOf} 版，尚未逐條查證` : ""}）` : "未附上（目前只有韓國的規則庫）"],
         ["儲存代號", `${P.cfg.storeKey}（同一趟行程重新產生時保持不變，已勾選的項目才不會消失）`],
       ];
       $("summary").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
