@@ -1,7 +1,7 @@
 /*
  * 禁帶物品查詢工具（台灣 ⇄ 韓國，搭機）
  * 用法：TripScanner.mount(容器元素, {
- *   items, fallback,          // 規則庫（scan_items.py 產生）
+ *   items, fallback,          // 規則庫（converter/scan-data.js，由 tools/import_scan_rules.mjs 從分析器匯入）
  *   ai: async (blob) => 結果 | null,   // 拍照辨識；沒有就不顯示拍照按鈕
  *   barcode: true             // 條碼查成分（需要能連外網，Claude 版關閉）
  * })

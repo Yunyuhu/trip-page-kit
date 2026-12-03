@@ -761,13 +761,18 @@ function applyConfig() {
     $("scanwrap").hidden = false;
     $("scanhelp").textContent = `輸入物品名稱，或拍照讓 AI 判斷。結果分成帶進${CFG.country || "當地"}、帶回台灣、手提、托運四格。`;
     // 查證狀態：粗體標籤一行、說明一行；用 textContent 組，資料裡的字元不會被當成 HTML
+    // 三種狀態：每條都有出處／每條都查證過但有幾條找不到官方出處／還沒逐條查證
     const si = DATA.scanInfo || {};
     const ver = si.asOf ? `規則庫版本 ${si.asOf}。` : "";
+    const allChecked = si.total > 0 && si.verified === si.total;
+    const missing = allChecked ? si.total - (si.withSource || 0) : 0;
     const label = document.createElement("b");
-    label.textContent = si.sourced ? "已附官方出處" : "尚未逐條查證";
+    label.textContent = si.sourced ? "已附官方出處" : allChecked ? "已逐條查證" : "尚未逐條查證";
     $("scannote").replaceChildren(label, si.sourced
       ? `${ver}每項結論都附有出處，實際規定請以各國官方最新公告為準。`
-      : `${ver}結論還沒逐條附上官方出處，僅供出發前參考，實際規定請以各國官方最新公告為準。`);
+      : allChecked
+        ? `${ver}${si.total} 條結論都查證過，${si.withSource} 條附官方出處${missing ? `，${missing} 條找不到官方出處` : ""}。網頁上暫時還看不到出處連結。僅供出發前參考，實際規定請以各國官方最新公告為準。`
+        : `${ver}結論還沒逐條附上官方出處，僅供出發前參考，實際規定請以各國官方最新公告為準。`);
   }
   renderSheet();
 }

@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { readUpload } from "./readers.js";
 import { toPayload, buildHtml } from "./core.js";
+import { SCAN_KR, SCAN_KR_INFO } from "./scan-data.js";
 
 const [xlsxPath, htmlPath] = process.argv.slice(2);
 const buf = readFileSync(xlsxPath);
@@ -41,7 +42,14 @@ eq("禁帶規則", P.rules, D.rules);
 eq("其他", [P.costRate, P.travelers, P.emergency, P.entry, P.packingNotes, P.baggage, P.rulesNote], [D.costRate, D.travelers, D.emergency, D.entry, D.packingNotes, D.baggage, D.rulesNote]);
 const cfgKeys = ["title", "dest", "country", "homeCur", "cur", "homeSym", "curSym", "homeName", "curName", "lang", "langName", "localName", "mapName", "mapColor", "passName", "storeKey", "mapSea", "sheet"];
 eq("設定", cfgKeys.map((k) => P.cfg[k]), cfgKeys.map((k) => D.cfg[k]));
-eq("查詢工具規則庫", P.scan, D.scan);
+// 禁帶規則庫是內建的（不從 Excel 來），會比原網頁新；這裡確認轉換器附上的是目前內建的版本與狀態，
+// 原網頁的規則庫只拿來提示新舊差了幾項，不算失敗
+eq("查詢工具規則庫（內建版本）", [P.scan, P.scanInfo], [SCAN_KR, SCAN_KR_INFO]);
+if (D.scan && canon(D.scan) !== canon(SCAN_KR)) {
+  const old = new Map((D.scan.items || []).map((it) => [it.name, canon(it)]));
+  const changed = SCAN_KR.items.filter((it) => old.get(it.name) !== canon(it)).length;
+  console.log(`  （提示）原網頁用的是較舊的規則庫，${changed} 項物品的內容和內建版本 ${SCAN_KR_INFO.asOf} 不同`);
+}
 
 // 產生網頁，給瀏覽器測試用
 const tpl = readFileSync(new URL("../template/trip-template.html", import.meta.url), "utf8");
