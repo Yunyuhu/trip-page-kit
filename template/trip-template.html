@@ -761,18 +761,25 @@ function applyConfig() {
     $("scanwrap").hidden = false;
     $("scanhelp").textContent = `輸入物品名稱，或拍照讓 AI 判斷。結果分成帶進${CFG.country || "當地"}、帶回台灣、手提、托運四格。`;
     // 查證狀態：粗體標籤一行、說明一行；用 textContent 組，資料裡的字元不會被當成 HTML
-    // 三種狀態：每條都有出處／每條都查證過但有幾條找不到官方出處／還沒逐條查證
+    // 三種狀態：每條都有官方出處／每條都查證過（分開寫官方、只有航空公司或新聞、沒有出處的條數）／還沒逐條查證
+    // withSource 是附了任何出處的條數，withOfficial 是至少一個官方出處的條數，兩者不能混用
     const si = DATA.scanInfo || {};
-    const ver = si.asOf ? `規則庫版本 ${si.asOf}。` : "";
-    const allChecked = si.total > 0 && si.verified === si.total;
-    const missing = allChecked ? si.total - (si.withSource || 0) : 0;
+    const total = si.total || 0;
+    const allChecked = total > 0 && si.verified === total;
+    const hasOfficial = Number.isInteger(si.withOfficial);
     const label = document.createElement("b");
-    label.textContent = si.sourced ? "已附官方出處" : allChecked ? "已逐條查證" : "尚未逐條查證";
-    $("scannote").replaceChildren(label, si.sourced
-      ? `${ver}每項結論都附有出處，實際規定請以各國官方最新公告為準。`
-      : allChecked
-        ? `${ver}${si.total} 條結論都查證過，${si.withSource} 條附官方出處${missing ? `，${missing} 條找不到官方出處` : ""}。網頁上暫時還看不到出處連結。僅供出發前參考，實際規定請以各國官方最新公告為準。`
-        : `${ver}結論還沒逐條附上官方出處，僅供出發前參考，實際規定請以各國官方最新公告為準。`);
+    label.textContent = hasOfficial && si.withOfficial === total ? "每條都附官方出處" : allChecked ? "已逐條查證" : "尚未逐條查證";
+    let text = si.asOf ? `規則庫版本 ${si.asOf}。` : "";
+    if (allChecked) {
+      text += `${total} 條結論都查證過，${si.withSource} 條附出處` + (hasOfficial ? `，其中 ${si.withOfficial} 條是官方出處` : "");
+      const other = hasOfficial ? si.withSource - si.withOfficial : 0;   // 只有航空公司或新聞出處
+      const none = total - si.withSource;                                // 找不到任何出處
+      const rest = [other ? `${other} 條只有航空公司或新聞出處` : "", none ? `${none} 條找不到出處` : ""].filter(Boolean);
+      text += (rest.length ? "；" + rest.join("，") : "") + "。網頁上暫時還看不到出處連結。";
+    } else {
+      text += "結論還沒逐條附上官方出處。";
+    }
+    $("scannote").replaceChildren(label, text + "僅供出發前參考，實際規定請以各國官方最新公告為準。");
   }
   renderSheet();
 }

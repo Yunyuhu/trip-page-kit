@@ -25,7 +25,8 @@ if (!existsSync(resolve(dir, "tools/export_legacy.mjs"))) {
 // 用分析器自己的指令輸出資料（出發國 TW、目的國 KR）
 const run = (script) => execFileSync(process.execPath, [resolve(dir, script), "TW", "KR"], { cwd: dir, encoding: "utf8" });
 const legacy = JSON.parse(run("tools/export_legacy.mjs"));
-const { info } = JSON.parse(run("tools/compose.mjs"));
+const composed = JSON.parse(run("tools/compose.mjs"));
+const { info } = composed;
 const commit = execFileSync("git", ["-C", dir, "log", "-1", "--format=%h"], { encoding: "utf8" }).trim();
 
 // 檢查格式：分析器的輸出改了樣子時直接停下來，避免默默產生壞掉的資料
@@ -45,7 +46,30 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(info.asOf || "")) fail("info.asOf 不是日期")
 for (const k of ["total", "verified", "withSource"]) if (!Number.isInteger(info[k])) fail(`info.${k} 不是整數`);
 if (typeof info.sourced !== "boolean") fail("info.sourced 不是 true／false");
 
-const meta = { asOf: info.asOf, total: info.total, verified: info.verified, withSource: info.withSource, sourced: info.sourced };
+// 分出「至少一個官方出處」的條數：info.withSource 算的是附了任何出處（官方、航空公司或新聞都算），
+// 網頁要分開寫，所以這裡從組合結果逐條數。出處類型只有 official、airline、news 三種，出現別的就停下來。
+const SOURCE_TYPES = new Set(["official", "airline", "news"]);
+const sources = composed.sources || {};
+let total = 0, withOfficial = 0, withAny = 0;
+for (const it of composed.items || []) {
+  for (const d of ["enter", "return", "carry", "check"]) {
+    const rule = it[d];
+    if (!rule) fail(`「${it.name}」缺少 ${d} 方向的規則`);
+    total++;
+    const types = (rule.sources || []).map((id) => {
+      const s = sources[id];
+      if (!s) fail(`「${it.name}」的 ${d} 引用了不存在的出處 ${id}`);
+      if (!SOURCE_TYPES.has(s.type)) fail(`出處 ${id} 的類型「${s.type}」不認得`);
+      return s.type;
+    });
+    if (types.length) withAny++;
+    if (types.includes("official")) withOfficial++;
+  }
+}
+// 自己數的結果要和分析器的 info 一致，對不上就表示兩邊的算法不同，不能上線
+if (total !== info.total || withAny !== info.withSource) fail(`條數對不上：自己數 ${total} 條、附出處 ${withAny} 條；info 是 ${info.total} 條、${info.withSource} 條`);
+
+const meta = { asOf: info.asOf, total: info.total, verified: info.verified, withSource: info.withSource, withOfficial, sourced: info.sourced };
 const js = `// 由 tools/import_scan_rules.mjs 自動產生，不要手改。
 // 來源：禁帶物品分析器（commit ${commit}）的台灣 ⇄ 韓國規則庫，規則庫日期 ${info.asOf}。
 // 規則的官方出處、查證日期與更新紀錄都在分析器裡；這裡只放查詢元件需要的欄位。
@@ -54,4 +78,4 @@ export const SCAN_KR_INFO = ${JSON.stringify(meta)};
 `;
 writeFileSync(out, js);
 console.log(`已更新 converter/scan-data.js：${legacy.items.length} 項物品，規則庫日期 ${info.asOf}，`
-  + `已查證 ${info.verified} / ${info.total} 條，附官方出處 ${info.withSource} 條（分析器 commit ${commit}）`);
+  + `已查證 ${info.verified} / ${info.total} 條，附出處 ${info.withSource} 條，其中官方 ${withOfficial} 條（分析器 commit ${commit}）`);

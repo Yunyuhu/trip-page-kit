@@ -2,7 +2,8 @@
 // 瀏覽器與 Node 共用（不碰 DOM）。
 import { SCHEMA } from "./schema.js";
 // SCAN_KR_INFO 是內建台韓規則庫的狀態：asOf 規則庫日期、total 規則條數、verified 已查證條數、
-// withSource 附官方出處的條數、sourced 是否每條都有出處。由 tools/import_scan_rules.mjs 從分析器匯入。
+// withSource 附了任何出處（官方、航空公司或新聞）的條數、withOfficial 至少一個官方出處的條數、
+// sourced 是否每條都有出處。由 tools/import_scan_rules.mjs 從分析器匯入。
 import { SCAN_KR, SCAN_KR_INFO } from "./scan-data.js";
 
 // 地圖服務：搜尋網址與按鈕顏色
