@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # 依 analyzer.json 從 GitHub Release 下載禁帶物品分析器，檢查碼不符就停止，不會發布。
+      - name: Fetch analyzer
+        run: node tools/fetch_analyzer.mjs
       # 建置單一檔案的轉換器網頁，再跑打包比對與資安測試；任何一項失敗就不會發布。
       - name: Build and test
         run: |

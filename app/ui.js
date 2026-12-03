@@ -51,10 +51,11 @@
   // ---------- 轉換 ----------
   // sheets 是 { 工作表名稱: 二維陣列 }，source 是顯示用的檔名
   function convert(sheets, source) {
-    const { payload: P, warnings } = K.toPayload(sheets);
+    // K.analyzer 是建置時下載並驗證過的禁帶物品分析器（版本、收錄國家、打包檔全文）
+    const { payload: P, warnings } = K.toPayload(sheets, K.analyzer);
     // 沒有任何一天就無法產生能用的網頁（模板一開始就要找第 1 天）
     const fatal = !P.days.length;
-    current = fatal ? null : { html: K.buildHtml(K.template, P, K.scanner), title: P.cfg.title };
+    current = fatal ? null : { html: K.buildHtml(K.template, P, K.analyzer.js), title: P.cfg.title };
     showResult(P, warnings, source, fatal);
   }
 
@@ -111,8 +112,8 @@
         ["標題", P.cfg.title],
         ["日期", days.length ? `${days[0].date} 到 ${days[days.length - 1].date}，共 ${days.length} 天` : ""],
         ["內容", `行程 ${items} 段、地點 ${P.places.filter((p) => p.cat !== "stay").length} 個、住宿 ${P.hotels.length} 間、待辦 ${P.bookings.length} 項`],
-        // 摘要寫出規則庫日期與查證數量，轉換的人一眼就知道資料新不新、出處齊不齊
-        ["禁帶查詢", P.scan ? `已附上（${P.cfg.country}${P.scanInfo ? `，規則庫 ${P.scanInfo.asOf} 版，已查證 ${P.scanInfo.verified} / ${P.scanInfo.total} 條，${P.scanInfo.withSource} 條附出處${Number.isInteger(P.scanInfo.withOfficial) ? `（官方 ${P.scanInfo.withOfficial} 條）` : ""}` : ""}）` : "未附上（目前只有韓國的規則庫）"],
+        // 摘要寫出規則版本、規則庫日期與查證數量，轉換的人一眼就知道資料新不新、出處齊不齊
+        ["禁帶查詢", scanSummary(P)],
         ["儲存代號", `${P.cfg.storeKey}（同一趟行程重新產生時保持不變，已勾選的項目才不會消失）`],
       ];
       $("summary").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
@@ -159,7 +160,19 @@
       } catch (e) { $("dlmsg").textContent = saveError(e); }
     });
 
-    $("version").textContent = `轉換器版本 ${K.builtAt}`;
+    $("version").textContent = `轉換器版本 ${K.builtAt}・禁帶規則版本 ${K.analyzer.version}`;
+  }
+
+  // 摘要的「禁帶查詢」一行：有附上就寫目的國、規則版本與查證數量；沒附上就列出目前收錄的國家
+  function scanSummary(P) {
+    const A = K.analyzer;
+    if (!P.scan) {
+      const names = A.countries.filter((c) => c.code !== A.home).map((c) => `${c.name}（${c.code}）`).join("、");
+      return `未附上（「目的地國家」填這些名稱或代碼才會附上：${names}）`;
+    }
+    const s = P.scan.info || {};
+    return `已附上（${P.scan.toName}，規則版本 ${P.scan.version}，規則庫 ${s.asOf}，已查證 ${s.verified} / ${s.total} 條，`
+      + `${s.withSource} 條附出處，其中官方 ${s.withOfficial} 條）`;
   }
 
   init();

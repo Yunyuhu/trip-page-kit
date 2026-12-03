@@ -1,10 +1,6 @@
 // 轉換核心：工作表資料 → 網頁要的 DATA → 完整的 HTML
 // 瀏覽器與 Node 共用（不碰 DOM）。
 import { SCHEMA } from "./schema.js";
-// SCAN_KR_INFO 是內建台韓規則庫的狀態：asOf 規則庫日期、total 規則條數、verified 已查證條數、
-// withSource 附了任何出處（官方、航空公司或新聞）的條數、withOfficial 至少一個官方出處的條數、
-// sourced 是否每條都有出處。由 tools/import_scan_rules.mjs 從分析器匯入。
-import { SCAN_KR, SCAN_KR_INFO } from "./scan-data.js";
 
 // 地圖服務：搜尋網址與按鈕顏色
 const MAPS = {
@@ -91,7 +87,10 @@ function slugKey(s) {
   return "trip-" + (h >>> 0).toString(36);
 }
 
-export function toPayload(sheets) {
+// analyzer：禁帶物品分析器的資訊（由 tools/fetch_analyzer.mjs 的 loadAnalyzer() 產生，轉換器網頁則是建置時嵌入的同一份）
+//   { version, repo, home, countries: [{ code, name }], pairs: { 目的國代碼: { asOf, total, verified, withSource, withOfficial } } }
+//   沒給就不附禁帶查詢。
+export function toPayload(sheets, analyzer) {
   const warnings = [];
   const get = (name) => {
     // 工作表名稱容許前後空白、大小寫不同
@@ -242,17 +241,34 @@ export function toPayload(sheets) {
     costRate: num(info.rate, 1) || 1, costItems, phrases, emergency: str(info.emergency),
     rules, rulesNote: str(info.rules_note), travelers: Math.max(1, num(info.travelers, 1)),
   };
-  // 目的地是韓國才附上台韓禁帶物品查詢工具（其他國家的規則庫還沒做）
-  // scanInfo 另外放，讓模板顯示規則庫的版本日期與查證狀態
-  if (/韓國|korea/i.test(country)) { payload.scan = SCAN_KR; payload.scanInfo = SCAN_KR_INFO; }
+  // 目的地是分析器收錄的國家，就附上禁帶查詢（以後分析器加了國家，升級版本就自動支援）
+  const to = scanTarget(country, analyzer);
+  if (to) {
+    const from = analyzer.countries.find((x) => x.code === analyzer.home);
+    payload.scan = {
+      version: analyzer.version,                                     // 分析器版本號，網頁會顯示
+      release: `${analyzer.repo}/releases/tag/${analyzer.version}`,  // 這一版的發布頁（版本紀錄）
+      from: analyzer.home, to: to.code, fromName: from.name, toName: to.name,
+      info: analyzer.pairs[to.code],                                  // 查證統計，給轉換器摘要用
+    };
+  }
   if (!days.length) warnings.push("沒有任何一天的行程");
   return { payload, warnings: [...new Set(warnings)] };
 }
 
-// 把資料與查詢工具嵌進模板，得到可以直接開啟的單一 HTML 檔
-export function buildHtml(template, payload, scannerJs) {
+// 依「國家」欄找分析器收錄的目的國：名稱完全相同（韓國）或代碼相同（KR，不分大小寫）；出發國本身不算
+export function scanTarget(country, analyzer) {
+  const c = String(country || "").trim();
+  if (!c || !analyzer || !Array.isArray(analyzer.countries)) return null;
+  return analyzer.countries.find((x) => x.code !== analyzer.home && analyzer.pairs && analyzer.pairs[x.code]
+    && (x.name === c || x.code.toLowerCase() === c.toLowerCase())) || null;
+}
+
+// 把資料與禁帶物品分析器嵌進模板，得到可以直接開啟、離線也能用的單一 HTML 檔
+// analyzerJs 是分析器打包檔的全文（含 MIT 授權聲明），原封不動放進去；沒有附禁帶查詢的行程就不放，網頁比較小
+export function buildHtml(template, payload, analyzerJs) {
   const blob = JSON.stringify(payload).replace(/</g, "\\u003c");
   return template
     .replace("/*__DATA__*/null", () => blob)
-    .replace("/*__SCANNER__*/", () => scannerJs);
+    .replace("/*__SCANNER__*/", () => (payload.scan ? analyzerJs : ""));
 }

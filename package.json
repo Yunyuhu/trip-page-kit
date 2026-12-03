@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "fetch-analyzer": "node tools/fetch_analyzer.mjs",
     "build": "node app/build.mjs",
     "test": "node app/test.mjs && node converter/test-security.mjs",
     "check-private": "node tools/check_private.mjs"

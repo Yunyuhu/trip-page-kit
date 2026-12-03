@@ -3,7 +3,11 @@
 // 會另外輸出 converter/out-security.html，可以用瀏覽器打開，確認頁面沒有執行任何塞進去的程式碼
 // （塞進去的程式碼如果真的執行了，會把 window.__pwned 設成 1，頁面標題也會被改掉）。
 import { readFileSync, writeFileSync } from "node:fs";
-import { toPayload, buildHtml } from "./core.js";
+import { toPayload, buildHtml, scanTarget } from "./core.js";
+import { loadAnalyzer } from "../tools/fetch_analyzer.mjs";
+
+// 禁帶物品分析器（依 analyzer.json 下載或用暫存，驗證檢查碼）
+const A = await loadAnalyzer();
 
 // 各種常見的攻擊寫法：跳出屬性、插入標籤、事件屬性、javascript: 網址
 const X = `"><img src=x onerror="window.__pwned=1;document.title='PWNED'">`;
@@ -33,7 +37,7 @@ const sheets = {
   "禁帶規則": [["情境", "規則", "連結"], ["情境" + X, "規則" + X, `官方｜${JS}`]],
 };
 
-const { payload: P, warnings } = toPayload(sheets);
+const { payload: P, warnings } = toPayload(sheets, A);
 let fails = 0;
 const check = (label, ok, detail = "") => {
   if (ok) console.log("✓", label);
@@ -73,11 +77,17 @@ check("地點類型只收已知代碼", P.places.every((p) => ["food", "snack", 
 
 // 6. 嵌進網頁的資料區塊裡不能有原始的 <（否則可能提早結束 <script>）
 const tpl = readFileSync(new URL("../template/trip-template.html", import.meta.url), "utf8");
-const js = readFileSync(new URL("../template/scanner.js", import.meta.url), "utf8");
-const html = buildHtml(tpl, P, js);
+const html = buildHtml(tpl, P, A.js);
 const blob = /const DATA = (\{.*?\});\n/s.exec(html)[1];
 check("嵌入的資料裡沒有原始的 < 字元", !blob.includes("<"));
-check("頁面裡的 <script> 數量跟模板相同", (html.match(/<script\b/gi) || []).length === (tpl.match(/<script\b/gi) || []).length);
+// 分析器的註解裡有「<script src=…>」這類說明文字，不算標籤；它只要沒有 </script 或 <!--，就不會提早結束外層 script
+check("分析器打包檔沒有會提早結束 script 的字串", !/<\/script|<!--/i.test(A.js));
+check("頁面裡的 <script> 數量跟模板相同（扣掉分析器全文後計算）", (html.replace(A.js, "").match(/<script\b/gi) || []).length === (tpl.match(/<script\b/gi) || []).length);
+
+// 6-1. 禁帶查詢：國家欄只認分析器收錄的名稱或代碼，塞了攻擊字串就不對應；正常對應時欄位格式固定
+check("國家欄塞了攻擊字串就不附禁帶查詢", scanTarget("韓國" + X, A) === null && scanTarget(`<img src=x onerror=1>`, A) === null);
+check("禁帶查詢的國家代碼與發布頁網址格式正確", !!P.scan && /^[A-Z]{2}$/.test(P.scan.to) && /^https:\/\/github\.com\//.test(P.scan.release));
+check("分析器打包檔原封不動嵌進網頁", html.includes(A.js));
 
 // 7. 正常的海岸線 SVG 要照常保留（不能為了安全把正常功能也擋掉）
 const good = `<polygon class="sea" points="0,250 0,228 98,228"/><ellipse class="land" cx="178" cy="228" rx="27" ry="17"/><path class="sea" d="M52,0 C60,80 54,160 62,232 L70,232 Z"/>`;

@@ -10,3 +10,6 @@ __pycache__/
 *.pyc
 node_modules/
 .vercel/
+
+# 分析器打包檔的下載暫存：由 tools/fetch_analyzer.mjs 依 analyzer.json 下載並驗證
+.cache/

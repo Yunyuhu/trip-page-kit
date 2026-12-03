@@ -115,24 +115,7 @@ svg.map{width:100%;height:auto;display:block;border-radius:8px}
 .opt b{color:var(--ink);font-size:14px}
 .tag.rain{color:#2f6fa5;border-color:#2f6fa5}
 .rainbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
-/* 能不能帶？查詢工具 */
-.sc-bar{display:flex;gap:8px;flex-wrap:wrap}
-.sc-q{flex:1 1 200px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--surface);color:var(--ink)}
-.sc-photo,.sc-bc{cursor:pointer}
-.sc-out{display:flex;flex-direction:column;gap:10px;margin-top:8px}
-.sc-card{border:1px solid var(--line);border-radius:10px;padding:10px}
-.sc-name{font-weight:700;margin-bottom:8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.sc-src{font-weight:400;font-size:12px;color:var(--muted)}
-.sc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.sc-cell{border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;font-size:13px;border-left:4px solid var(--dim);background:var(--bg)}
-.sc-cell b{font-size:14px}
-.sc-dir{font-size:12px;color:var(--muted)}
-.sc-why{color:var(--muted);font-size:12px;line-height:1.4}
-.sc-ok{border-left-color:#2e8b57}.sc-ok b{color:#2e8b57}
-.sc-no{border-left-color:#c0392b}.sc-no b{color:#c0392b}
-.sc-limit{border-left-color:#d68910}.sc-limit b{color:#b9770e}
-.sc-ask{border-left-color:#2f6fa5}.sc-ask b{color:#2f6fa5}
-.sc-tip{font-size:13px;margin:8px 0 0;color:var(--muted)}
+/* 能不能帶？查詢工具：樣式由禁帶物品分析器自帶，顏色沿用本頁的 --bg、--ink、--line、--muted、--surface */
 .tag.pass{color:#6b4fbb} .tag.pass.maybe{border-style:dashed}
 :root[data-theme="dark"] .tag.pass{color:#b9a6f0}
 .tag.meal{color:var(--meal)} .tag.snack{color:var(--snack)} .tag.visit{color:var(--accent)} .tag.move{color:var(--muted)}
@@ -295,8 +278,8 @@ table.sh th{background:var(--bg);white-space:nowrap;font-weight:700}
     <div id="scanwrap" hidden>
     <h2>能不能帶？</h2>
     <p class="small muted" id="scanhelp"></p>
-    <!-- 規則庫的查證狀態與版本日期：還沒逐條附上出處時要明白告訴使用者 -->
-    <p class="warn" id="scannote"></p>
+    <!-- 禁帶規則的版本號（實際嵌在這頁的分析器版本）與那一版的發布頁連結 -->
+    <p class="small muted" id="scannote"></p>
     <div id="scanner" class="card"></div>
     </div>
     <details class="fold" id="rulesfold">
@@ -757,29 +740,18 @@ function applyConfig() {
   $("itinhelp").textContent = `點店名看營業時間、價格與 ${CFG.mapName} 連結，也能改選備選或標記去過。每一段右邊可以按「跳過」。`
     + (CFG.passName ? `紫色「${CFG.passName}」標記代表可用 ${CFG.passName}。` : "")
     + (DATA.days.some((d) => d.items.some((it) => it.rain)) ? "下雨或太冷的那天，按當天的「雨天／太冷版」，戶外行程會換成室內備案。" : "");
-  if (DATA.scan) {
+  // 禁帶查詢：資料要求附上、而且網頁裡真的有分析器（ProhibitedItems）才顯示這一區
+  if (DATA.scan && window.ProhibitedItems) {
     $("scanwrap").hidden = false;
-    $("scanhelp").textContent = `輸入物品名稱，或拍照讓 AI 判斷。結果分成帶進${CFG.country || "當地"}、帶回台灣、手提、托運四格。`;
-    // 查證狀態：粗體標籤一行、說明一行；用 textContent 組，資料裡的字元不會被當成 HTML
-    // 三種狀態：每條都有官方出處／每條都查證過（分開寫官方、只有航空公司或新聞、沒有出處的條數）／還沒逐條查證
-    // withSource 是附了任何出處的條數，withOfficial 是至少一個官方出處的條數，兩者不能混用
-    const si = DATA.scanInfo || {};
-    const total = si.total || 0;
-    const allChecked = total > 0 && si.verified === total;
-    const hasOfficial = Number.isInteger(si.withOfficial);
-    const label = document.createElement("b");
-    label.textContent = hasOfficial && si.withOfficial === total ? "每條都附官方出處" : allChecked ? "已逐條查證" : "尚未逐條查證";
-    let text = si.asOf ? `規則庫版本 ${si.asOf}。` : "";
-    if (allChecked) {
-      text += `${total} 條結論都查證過，${si.withSource} 條附出處` + (hasOfficial ? `，其中 ${si.withOfficial} 條是官方出處` : "");
-      const other = hasOfficial ? si.withSource - si.withOfficial : 0;   // 只有航空公司或新聞出處
-      const none = total - si.withSource;                                // 找不到任何出處
-      const rest = [other ? `${other} 條只有航空公司或新聞出處` : "", none ? `${none} 條找不到出處` : ""].filter(Boolean);
-      text += (rest.length ? "；" + rest.join("，") : "") + "。網頁上暫時還看不到出處連結。";
-    } else {
-      text += "結論還沒逐條附上官方出處。";
+    $("scanhelp").textContent = `輸入物品名稱查詢，能用的話也可以拍照或掃條碼。結果分成帶進${DATA.scan.toName}、帶回${DATA.scan.fromName}、手提上機、托運四格。`;
+    // 版本號用實際嵌在這頁的分析器版本；發布頁網址只接受 GitHub 的 https 連結，用 DOM 屬性設定，不拼 HTML
+    const parts = [`禁帶規則版本 ${window.ProhibitedItems.version}`];
+    if (/^https:\/\/github\.com\//.test(DATA.scan.release || "")) {
+      const a = document.createElement("a");
+      a.href = DATA.scan.release; a.target = "_blank"; a.rel = "noopener"; a.textContent = "版本紀錄";
+      parts.push("・", a);
     }
-    $("scannote").replaceChildren(label, text + "僅供出發前參考，實際規定請以各國官方最新公告為準。");
+    $("scannote").replaceChildren(...parts);
   }
   renderSheet();
 }
@@ -799,7 +771,7 @@ function renderSheet() {
 }
 function renderAll() {
   renderItinerary(); renderBookings(); renderRules(); renderPacking();
-  if (DATA.scan) mountScanner();
+  if (DATA.scan && window.ProhibitedItems) mountScanner();
   // 正在編輯費用欄位時不重畫，免得游標跳掉
   if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#costs, .ratebox"))) renderCosts();
   if (sheetNow && $("scrim").classList.contains("open")) {
@@ -854,46 +826,26 @@ async function pump() {
 (async () => { try { if (window.claude && window.claude.use) tts = await window.claude.use("tts"); } catch (e) {} })();
 
 // ===== 能不能帶？查詢工具 =====
-// 拍照辨識用 Claude 頁面的 sample 能力（花的是看頁面的人自己的 Claude 用量，第一次會先詢問）
-let scanMounted = false, sampleFn = null;
+// 查詢畫面、規則與辨識器都來自禁帶物品分析器（ProhibitedItems、TripRecognizers），這裡只決定開哪些辨識方式：
+// - 條碼：要連 Open Food Facts，Claude 頁面不能連外網，所以只在一般網頁開啟
+// - 自己架的辨識服務（CFG.scanApi）：只在一般網頁、網址是 https 時開啟
+// - 拍照問 AI：Claude 頁面的 sample 能力，花的是看頁面的人自己的用量（第一次會先詢問）；
+//   這個檢視環境能不能送照片，由辨識器自己判斷，不能就不顯示按鈕
+let scanMounted = false;
 function mountScanner() {
   if (scanMounted) return; scanMounted = true;
+  const P = window.ProhibitedItems, R = window.TripRecognizers;
   const inClaude = !!(window.claude && window.claude.use);
-  // 條碼查詢要連 Open Food Facts，Claude 頁面不能連外網，所以只在一般網頁開啟
-  const opts = { items: DATA.scan.items, fallback: DATA.scan.fallback, barcode: !inClaude, ai: null, country: CFG.country };
-  if (!inClaude && /^https:\/\//.test(CFG.scanApi || "")) {
-    // 一般網頁：照片送到自己架的 Vercel 函式（金鑰放在 Vercel，不在網頁裡）
-    opts.ai = async (blob) => {
-      const fd = new FormData(); fd.append("image", blob);
-      let res;
-      try { res = await fetch(CFG.scanApi, { method: "POST", body: fd }); } catch (e) { throw { userMessage: "連不到 AI 服務，請改用文字查詢。" }; }
-      const j = await res.json().catch(() => null);
-      if (!res.ok || !j || !j.name) throw { userMessage: (j && j.error) || "辨識失敗，請改用文字查詢。" };
-      const pick = (v) => (Array.isArray(v) ? [String(v[0] || "ask"), String(v[1] || "")] : ["ask", ""]);
-      return { name: String(j.name), kr: pick(j.kr), tw: pick(j.tw), carry: pick(j.carry), check: pick(j.check), tip: String(j.tip || "") };
-    };
-  }
-  TripScanner.mount($("scanner"), opts);
+  const base = [];
+  if (!inClaude) base.push(R.barcode());
+  if (!inClaude && /^https:\/\//.test(CFG.scanApi || "")) base.push(R.http(CFG.scanApi));
+  const mount = (recognizers) => P.mount($("scanner"), { from: DATA.scan.from, to: DATA.scan.to, recognizers });
+  mount(base);
+  if (!inClaude) return;
   (async () => {
-    try { if (inClaude) sampleFn = await window.claude.use("sample"); } catch (e) {}
-    if (!sampleFn) return;
-    const lim = await sampleFn.limits().catch(() => null);
-    if (!lim || !lim.images) return;          // 這個檢視環境不能送照片就不顯示拍照按鈕
-    opts.ai = async (blob) => {
-      try {
-        const r = await sampleFn.json(TripScanner.aiPrompt(DATA.scan.items), { images: [blob] });
-        if (!r || typeof r !== "object" || !r.name) throw { userMessage: "AI 沒認出物品，請換角度再拍一次。" };
-        // 只保留需要的欄位，避免奇怪的資料進到畫面
-        const pick = (v) => (Array.isArray(v) ? [String(v[0] || "ask"), String(v[1] || "")] : ["ask", ""]);
-        return { name: String(r.name), kr: pick(r.kr), tw: pick(r.tw), carry: pick(r.carry), check: pick(r.check), tip: String(r.tip || "") };
-      } catch (e) {
-        if (e && e.userMessage) throw e;
-        const msg = { not_granted: "你沒有允許這頁使用 Claude，所以無法拍照辨識。", rate_limited: "用得太頻繁了，請稍後再試。",
-          image_rejected: "這張照片無法讀取，請換一張。", invalid_json: "AI 回覆格式有誤，請再試一次。" }[e && e.code];
-        throw { userMessage: msg || "辨識失敗，請改用文字查詢。" };
-      }
-    };
-    TripScanner.mount($("scanner"), opts);   // 重新掛載，顯示拍照按鈕
+    let sampleFn = null;
+    try { sampleFn = await window.claude.use("sample"); } catch (e) {}
+    if (sampleFn) mount([R.claudeSample(sampleFn), ...base]);   // 重新掛載，加上拍照按鈕
   })();
 }
 

@@ -3,12 +3,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { readUpload } from "./readers.js";
 import { toPayload, buildHtml } from "./core.js";
-import { SCAN_KR, SCAN_KR_INFO } from "./scan-data.js";
+import { loadAnalyzer } from "../tools/fetch_analyzer.mjs";
+
+// 禁帶物品分析器：依 analyzer.json 的版本下載（或用暫存）並驗證檢查碼
+const A = await loadAnalyzer();
 
 const [xlsxPath, htmlPath] = process.argv.slice(2);
 const buf = readFileSync(xlsxPath);
 const sheets = await readUpload(xlsxPath, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-const { payload: P, warnings } = toPayload(sheets);
+const { payload: P, warnings } = toPayload(sheets, A);
 const html = readFileSync(htmlPath, "utf8");
 const D = JSON.parse(/const DATA = (\{.*?\});\n/s.exec(html)[1].replace(/\\u003c/g, "<"));
 
@@ -42,18 +45,13 @@ eq("禁帶規則", P.rules, D.rules);
 eq("其他", [P.costRate, P.travelers, P.emergency, P.entry, P.packingNotes, P.baggage, P.rulesNote], [D.costRate, D.travelers, D.emergency, D.entry, D.packingNotes, D.baggage, D.rulesNote]);
 const cfgKeys = ["title", "dest", "country", "homeCur", "cur", "homeSym", "curSym", "homeName", "curName", "lang", "langName", "localName", "mapName", "mapColor", "passName", "storeKey", "mapSea", "sheet"];
 eq("設定", cfgKeys.map((k) => P.cfg[k]), cfgKeys.map((k) => D.cfg[k]));
-// 禁帶規則庫是內建的（不從 Excel 來），會比原網頁新；這裡確認轉換器附上的是目前內建的版本與狀態，
-// 原網頁的規則庫只拿來提示新舊差了幾項，不算失敗
-eq("查詢工具規則庫（內建版本）", [P.scan, P.scanInfo], [SCAN_KR, SCAN_KR_INFO]);
-if (D.scan && canon(D.scan) !== canon(SCAN_KR)) {
-  const old = new Map((D.scan.items || []).map((it) => [it.name, canon(it)]));
-  const changed = SCAN_KR.items.filter((it) => old.get(it.name) !== canon(it)).length;
-  console.log(`  （提示）原網頁用的是較舊的規則庫，${changed} 項物品的內容和內建版本 ${SCAN_KR_INFO.asOf} 不同`);
-}
+// 禁帶查詢不從 Excel 來，改由分析器提供：這裡確認目的地對應到正確的國家與分析器版本。
+// 原網頁內嵌的是舊格式的規則庫，只提示一聲，不算失敗。
+eq("禁帶查詢（分析器）", P.scan && [P.scan.from, P.scan.to, P.scan.version], [A.home, "KR", A.version]);
+if (D.scan) console.log(`  （提示）原網頁內嵌的是舊格式規則庫；轉換器改用分析器 ${A.version}`);
 
 // 產生網頁，給瀏覽器測試用
 const tpl = readFileSync(new URL("../template/trip-template.html", import.meta.url), "utf8");
-const js = readFileSync(new URL("../template/scanner.js", import.meta.url), "utf8");
-writeFileSync(new URL("./out-test.html", import.meta.url), buildHtml(tpl, P, js));
+writeFileSync(new URL("./out-test.html", import.meta.url), buildHtml(tpl, P, A.js));
 console.log(fails ? `\n${fails} 項不一致` : "\n全部一致");
 process.exit(fails ? 1 : 0);

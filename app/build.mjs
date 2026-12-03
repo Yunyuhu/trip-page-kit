@@ -1,4 +1,4 @@
-// 建置轉換器網頁：把 converter/ 的模組、行程模板、查詢工具、範例 Excel 全部塞進一個 HTML 檔。
+// 建置轉換器網頁：把 converter/ 的模組、行程模板、禁帶物品分析器、範例 Excel 全部塞進一個 HTML 檔。
 // 用法（在 trip-page-kit/ 底下執行）：node app/build.mjs
 // 輸出：public/index.html
 //
@@ -8,15 +8,20 @@
 // 為什麼不用 esbuild 這類打包工具：只有四個模組、寫法單純，自己改寫就夠，也不用安裝套件。
 //
 // 原始碼仍然以 converter/、template/ 為準；public/index.html 是產物，不要直接改它。
+// 禁帶物品分析器不在這個 repo 裡：依 analyzer.json 的版本從 GitHub Release 下載，檢查碼相符才嵌入（見 tools/fetch_analyzer.mjs）。
+// 同一個 commit 不管在哪台電腦、哪一天建置，輸出都一模一樣。
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { loadAnalyzer } from "../tools/fetch_analyzer.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 
 // ---------- 1. 把 ES 模組改寫成一般 script ----------
 // 依相依順序排列：被別人 import 的模組要放前面。
-const MODULES = ["converter/schema.js", "converter/scan-data.js", "converter/readers.js", "converter/core.js"];
+const MODULES = ["converter/schema.js", "converter/readers.js", "converter/core.js"];
 
 // 一個模組 → 一段「立即執行函式」，回傳它 export 的名稱。
 // import { A } from "./x.js";  改成  const { A } = __mods["./x.js"];
@@ -50,7 +55,14 @@ const SAMPLES = [
   { id: "seoul", label: "範例：首爾兩日遊", file: "範例-首爾兩日遊.xlsx" },
 ];
 
-const builtAt = new Date().toISOString().slice(0, 10);
+// 轉換器版本日期：用最後一個 commit 的日期，不用建置當天，換一天重建結果才會相同
+let builtAt = "";
+try { builtAt = execFileSync("git", ["log", "-1", "--format=%cs"], { cwd: fileURLToPath(root), encoding: "utf8" }).trim(); } catch (e) { /* 下面統一報錯 */ }
+if (!/^\d{4}-\d{2}-\d{2}$/.test(builtAt)) throw new Error("讀不到最後一個 commit 的日期，請在 git repo 裡建置");
+
+// 禁帶物品分析器：下載（或用暫存）並驗證檢查碼；js 是打包檔全文，含 MIT 授權聲明，原封不動嵌入
+const A = await loadAnalyzer();
+const analyzerInfo = { version: A.version, repo: A.repo, sha256: A.sha256, home: A.home, countries: A.countries, pairs: A.pairs };
 const kit = `(() => {
 "use strict";
 // ======== 以下由 app/build.mjs 自動產生：要修改請改 converter/ 與 template/ 的原始檔，再重新建置 ========
@@ -63,7 +75,7 @@ window.TripKit = {
   toPayload: __mods["./core.js"].toPayload,
   buildHtml: __mods["./core.js"].buildHtml,
   template: ${jsString(read("template/trip-template.html"))},
-  scanner: ${jsString(read("template/scanner.js"))},
+  analyzer: Object.assign(${JSON.stringify(analyzerInfo)}, { js: ${jsString(A.js)} }),
   samples: [
 ${SAMPLES.map((s) => `    { id: ${JSON.stringify(s.id)}, label: ${JSON.stringify(s.label)}, file: ${JSON.stringify(s.file)}, b64: "${base64("samples/" + s.file)}" }`).join(",\n")}
   ],
@@ -81,4 +93,4 @@ const html = shell.replace("/*__KIT__*/", () => kit).replace("/*__UI__*/", () =>
 
 mkdirSync(new URL("public/", root), { recursive: true });
 writeFileSync(new URL("public/index.html", root), html);
-console.log(`已輸出 public/index.html，約 ${Math.round(Buffer.byteLength(html) / 1024)} KB（${builtAt}）`);
+console.log(`已輸出 public/index.html，約 ${Math.round(Buffer.byteLength(html) / 1024)} KB（轉換器 ${builtAt}，分析器 ${A.version}）`);
